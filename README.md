@@ -4,6 +4,18 @@
 
 适用于网络实验、设备巡检与现场 Console 调试。工作台使用 Python、Flask 和 Socket.IO，仓库附带 Windows x64 运行环境。模拟器、设备镜像及 USB 转串口驱动需自行准备。
 
+## 界面预览
+
+[![园区网络拓扑与设备连接关系](docs/screenshots/topology.png)](docs/screenshots/topology.png)
+
+**园区网络拓扑与设备连接关系**
+
+| 终端工作台 · 选择设备连接 | 批量下发 · 选择目标与核对命令 |
+| :---: | :---: |
+| [![终端工作台 · 选择设备连接](docs/screenshots/console.png)](docs/screenshots/console.png) | [![批量下发 · 选择目标与核对命令](docs/screenshots/batch.png)](docs/screenshots/batch.png) |
+
+> 截图来自本地运行的项目界面，使用模拟数据。点击图片可查看原图。
+
 ## 快速启动
 
 1. 将仓库克隆或解压到有写入权限的目录。在压缩包中直接双击脚本会导致运行文件不完整。
