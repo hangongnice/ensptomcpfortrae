@@ -1,0 +1,17 @@
+**/__pycache__/
+*.log
+.env*
+*.pem
+*.p12
+*.key
+*.jks
+*.keystore
+local.properties
+.idea/
+node_modules/
+dist/
+build/
+.gradle/
+/data/
+/logs/
+/venv/

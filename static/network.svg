@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 236" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="top" x1="0" x2=".8" y1="0" y2="1">
+      <stop stop-color="#337ac5"/><stop offset=".55" stop-color="#194690"/><stop offset="1" stop-color="#163164"/>
+    </linearGradient>
+    <linearGradient id="left" x2="1" y2="0">
+      <stop stop-color="#24599d"/><stop offset=".28" stop-color="#1c4372"/><stop offset="1" stop-color="#122858"/>
+    </linearGradient>
+    <linearGradient id="right" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#142847"/><stop offset="1" stop-color="#081633"/>
+    </linearGradient>
+    <linearGradient id="edge"><stop stop-color="#346abf"/><stop offset=".45" stop-color="#9bdfff"/><stop offset="1" stop-color="#2d68ba"/></linearGradient>
+    <linearGradient id="wire"><stop stop-color="#375eae" stop-opacity="0"/><stop offset=".24" stop-color="#468ef8"/><stop offset=".52" stop-color="#70c5ff"/><stop offset=".76" stop-color="#468ef8"/><stop offset="1" stop-color="#375eae" stop-opacity="0"/></linearGradient>
+    <radialGradient id="aura"><stop stop-color="#1378ff" stop-opacity=".32"/><stop offset="1" stop-color="#2789ff" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="4"/></filter>
+    <g id="light">
+      <circle r="10" fill="url(#aura)"/><circle r="2.6" fill="#92d6ff"/>
+    </g>
+    <g id="base">
+      <path d="m-92 0 92-47L92 0 0 47Z" fill="#132d67" fill-opacity=".36" stroke="#3862ab"/>
+      <path d="m-81 0 81-41L81 0 0 41Z" fill="#1a4dac" fill-opacity=".26" stroke="#3165c1"/>
+      <path d="m-105 0 105-54L105 0 0 54Z" stroke="#3e83da" stroke-opacity=".4" stroke-dasharray="3 5"/>
+    </g>
+    <g id="box">
+      <path d="m-72 0 72-36L72 0 0 36Z" fill="url(#top)" stroke="#65adff"/>
+      <path d="M-72 0v25L0 61V36Z" fill="url(#left)" stroke="#4585ce"/>
+      <path d="M72 0v25L0 61V36Z" fill="url(#right)" stroke="#365dac"/>
+      <path d="m-72 0 72 36L72 0" stroke="url(#edge)" stroke-width="1.6"/>
+      <path d="m-70 22 70 35 70-35" stroke="#52baff" stroke-width="2" filter="url(#glow)"/>
+      <path d="m-71 22 71 35 71-35" stroke="#48a7ff" stroke-width="1.2" opacity=".82"/>
+      <g transform="translate(-64 10) skewY(26.565)" fill="#0b1e3a" stroke="#447bc2" stroke-width=".7">
+        <rect width="33" height="10" rx="1.5"/>
+        <path d="M8 0v10M16 0v10M24 0v10M0 5h33"/>
+        <g fill="#83cfff" stroke="none">
+          <circle cx="42" cy="5" r="2"/><circle cx="49" cy="5" r="2"/><circle cx="56" cy="5" r="2"/>
+        </g>
+      </g>
+      <g transform="translate(10 39) skewY(-26.565)">
+        <path d="M1 0v10M5 0v10M9 0v10M13 0v10M17 0v10M21 0v10M25 0v10M29 0v10" stroke="#264a87" stroke-width="1.8"/>
+        <rect x="41" y="2" width="12" height="5" rx="1.4" fill="#2458aa"/>
+        <path d="M43 4.5h8" stroke="#66beff" stroke-width="2"/>
+      </g>
+    </g>
+    <g id="station">
+      <use href="#base" transform="translate(0 3) scale(.53)"/>
+      <use href="#box" transform="translate(0 -22) scale(.46)"/>
+      <path d="m-13-22 13-6 13 6-13 6Z" stroke="#80d1ff" fill="#64aeff" fill-opacity=".2"/>
+    </g>
+    <g id="tap">
+      <path d="M-11 0 0-5.5 11 0 0 5.5Z" fill="#132757" stroke="#446ab9"/>
+      <use href="#light"/>
+    </g>
+  </defs>
+  <ellipse cx="260" cy="138" rx="190" ry="96" fill="url(#aura)"/>
+  <g stroke="#4265a6" stroke-width=".8" opacity=".44">
+    <path d="m36 95 146 73 78-39 60 30 155-78M20 170l182-91m118 0 171 85M91 192l231-116M196 79l222 111M122 51l276 138M393 54 118 191"/>
+    <path d="m71 84 189 95 184-92M159 203l274-137M353 200 93 70M147 177l202-101m15 102L158 75" stroke-dasharray="3 6"/>
+  </g>
+  <path d="m3 138 57 29q7 4 14 0l182-91q5-3 10 0l115 58q7 3 14-1l120-60M50 87l160 80 115-58 140 70M116 203l144-72 169 84" stroke="url(#wire)" stroke-width="1.5"/>
+  <path d="m87 92 55-27q5-3 10 0l56 28m114 0 59-29q5-3 10 0l42 21" stroke="#3e63ac" stroke-dasharray="4 5"/>
+  <use href="#tap" x="72" y="167"/><use href="#tap" x="147" y="64"/><use href="#tap" x="386" y="63"/>
+  <use href="#tap" x="451" y="172"/><use href="#tap" x="393" y="197"/>
+  <use href="#light" x="147" y="129"/><use href="#light" x="373" y="130"/><use href="#light" x="159" y="181"/>
+  <use href="#station" x="91" y="104"/>
+  <use href="#station" x="429" y="116"/>
+  <use href="#base" x="260" y="165"/>
+  <use href="#box" x="260" y="119"/>
+  <use href="#box" x="260" y="85"/>
+  <use href="#box" x="260" y="51"/>
+  <path d="m199 51 61-30 61 30-61 30Z" stroke="#a1d7ff" stroke-opacity=".42"/>
+  <g transform="matrix(.92 .46 -.92 .46 260 51)" stroke="#bae7ff" stroke-width="6">
+    <path d="m-17-13 14 13-14 13M5 13h17" filter="url(#glow)"/>
+    <path d="m-17-13 14 13-14 13M5 13h17"/>
+  </g>
+</svg>

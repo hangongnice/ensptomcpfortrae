@@ -1,0 +1,228 @@
+/* 网络工作台 · 工作区与终端配色 */
+:root {
+  color-scheme: light;
+
+  --bg-app: #f4f4f4;
+  --bg-sidebar: #e5effd;
+  --nav-selected: #fff;
+  --bg-card: #ffffff;
+  --bg-input: #ffffff;
+  --bg-subtle: #f6f8fb;
+  --bg-hover: #f4f8ff;
+  --bg-active: #e5eefd;
+  --bg-inset: #f0f2f5;
+  --tag-vendor-bg: rgb(15 23 42 / 8%);
+
+  --border: #edf0f4;
+  --card-border: #e4e7ed;
+  --border-strong: #dcdfe6;
+  --border-faint: #f2f4f8;
+  --sidebar-border: rgb(0 94 235 / 0.1);
+
+  --text: #1f2329;
+  --text-muted: #646a73;
+  --text-faint: #7b8492;
+  --text-invert: #ffffff;
+  --accent: #005eeb;
+  --accent-hover: #196eed;
+  --accent-soft: #e5eefd;
+  --accent-border: #b2cef9;
+  --accent-glow: rgb(0 94 235 / 0.22);
+
+  --success: #67c23a;
+  --success-text: #276b13;
+  --success-soft: #f0f9eb;
+  --success-border: #c2e7b0;
+  --danger: #f56c6c;
+  --danger-text: #ad282c;
+  --danger-soft: #fef0f0;
+  --danger-border: #fbc4c4;
+  --warn: #e6a23c;
+  --warn-text: #845000;
+  --warn-soft: #fdf6ec;
+  --warn-border: #f5dab1;
+
+  /* Keep xterm and structured output on the same dark surface in both themes. */
+  --term-bg: #0d1117;
+  --term-chrome: #161b22;
+  --term-surface: #1b222c;
+  --term-border: #21262d;
+  --term-border-strong: #30363d;
+  --term-text: #c9d1d9;
+  --term-bright: #e6edf3;
+  --term-dim: #8b949e;
+  --term-accent: #58a6ff;
+  --term-ok: #3fb950;
+  --term-err: #ff7b72;
+  --term-warn: #d29922;
+
+  --topo-bg: #f8fafd;
+  --topo-dot: #c9d6e6;
+  --topo-wire: #6b84a6;
+  --topo-wire-active: #005eeb;
+
+  /* ---- Diff Highlights ---- */
+  --diff-add-bg: #eafaf0;
+  --diff-add-num: #d5f5e0;
+  --diff-add-text: #166534;
+  --diff-del-bg: #fef0f0;
+  --diff-del-num: #fde0e0;
+  --diff-del-text: #991b1b;
+
+  /* ---- Shapes & Shadows ---- */
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-pill: 999px;
+
+  --shadow-color: 15 23 42;
+  --shadow-card: 0 2px 5px rgb(22 40 54 / 3%);
+  --shadow-lift: 0 10px 28px -6px rgb(15 23 42 / 0.14), 0 2px 8px rgb(0 94 235 / 0.06);
+  --shadow-dialog: 0 20px 56px -12px rgb(15 23 42 / 0.24), 0 6px 20px -6px rgb(15 23 42 / 0.1);
+
+  /* ---- Fonts & Scale ---- */
+  --font-sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  --fs-2xs: 12px;
+  --fs-xs: 12.5px;
+  --fs-sm: 13.5px;
+  --fs-base: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 18px;
+
+  /* ---- Motion ---- */
+  --motion-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dur-fast: 130ms;
+  --dur-base: 210ms;
+
+  /* ---- Scrollbars & Chevron ---- */
+  --scroll-thumb: #cfd5df;
+  --scroll-thumb-hover: #b2bac7;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23646a73' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --select-chevron-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ba3b0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+
+  /* ---- Shell Dimensions & Term Prefs ---- */
+  --sidebar-w: 238px;
+  --sidebar-w-collapsed: 68px;
+  --topbar-h: 66px;
+  --term-font-size: 13px;
+  --term-line-height: 1.58;
+}
+
+/* ==================== Deep Space Dark Theme (night) ==================== */
+:root[data-theme="night"] {
+  color-scheme: dark;
+
+  --bg-app: #141414;
+  --bg-sidebar: #1a1b1e;
+  --sidebar-border: #2a2c32;
+  --nav-selected: rgb(64 158 255 / 14%);
+  --tag-vendor-bg: rgb(255 255 255 / 12%);
+  --bg-card: #1d1e21;
+  --bg-input: #1d1e21;
+  --bg-subtle: #24262b;
+  --bg-hover: #282c34;
+  --bg-active: #1f2d3d;
+  --bg-inset: #191a1d;
+
+  --border: #2c2e33;
+  --card-border: #303238;
+  --border-strong: #444852;
+  --border-faint: #26282d;
+
+  --text: #e5eaf3;
+  --text-muted: #a3a6ad;
+  --text-faint: #848994;
+  --text-invert: #ffffff;
+
+  --accent: #409eff;
+  --accent-hover: #66b1ff;
+  --accent-soft: #1f2d3d;
+  --accent-border: #337ecc;
+  --accent-glow: rgb(64 158 255 / 0.25);
+
+  --success: #52c41a;
+  --success-text: #7dd9b0;
+  --success-soft: #173428;
+  --success-border: #2f684e;
+
+  --danger: #ff7875;
+  --danger-text: #ff9c97;
+  --danger-soft: #3a2024;
+  --danger-border: #763f47;
+
+  --warn: #f0b454;
+  --warn-text: #f3c87b;
+  --warn-soft: #382e1d;
+  --warn-border: #6d5830;
+
+  --topo-bg: #16181c;
+  --topo-dot: #2d333d;
+  --topo-wire: #5c7394;
+  --topo-wire-active: #409eff;
+
+  --diff-add-bg: rgb(46 160 67 / 0.16);
+  --diff-add-num: rgb(46 160 67 / 0.24);
+  --diff-add-text: #7ee787;
+  --diff-del-bg: rgb(248 81 73 / 0.16);
+  --diff-del-num: rgb(248 81 73 / 0.24);
+  --diff-del-text: #ffa198;
+
+  --shadow-color: 0 0 0;
+  --shadow-card: 0 1px 4px rgb(0 0 0 / 0.35);
+  --shadow-lift: 0 10px 28px rgb(0 0 0 / 0.55);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.65);
+
+  --scroll-thumb: #3a3d45;
+  --scroll-thumb-hover: #525763;
+  --select-chevron: var(--select-chevron-dark);
+}
+
+/* ==================== Keyframes & View Transitions ==================== */
+@keyframes status-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(103 194 58 / 0.44); }
+  65% { box-shadow: 0 0 0 5px rgb(103 194 58 / 0); }
+}
+
+@keyframes panel-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes dialog-pop {
+  from { opacity: 0; transform: translateY(10px) scale(0.975); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+::view-transition-old(root) { animation: none; opacity: 1; }
+::view-transition-new(root) { animation: theme-reveal 280ms var(--motion-settle) both; }
+::view-transition-group(root) { animation-duration: 280ms; }
+::view-transition { pointer-events: none; }
+
+/* Pause element transitions during theme flip so every region updates in lockstep */
+:root.theme-switching *,
+:root.theme-switching *::before,
+:root.theme-switching *::after {
+  transition: none !important;
+}
+
+@keyframes theme-reveal {
+  from { clip-path: circle(0% at var(--theme-x, 92%) var(--theme-y, 4%)); }
+  to { clip-path: circle(150% at var(--theme-x, 92%) var(--theme-y, 4%)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网络工作台 · 终端工作台</title>
+<link rel="icon" href="/static/netbench.svg?v=3">
+<script src="/static/theme-init.js"></script>
+<link rel="stylesheet" href="/static/vendor/xterm/xterm.css">
+<link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/workbench.css">
+<link rel="stylesheet" href="/static/shell.css">
+<link rel="stylesheet" href="/static/terminal.css">
+</head>
+<body>
+{% from 'icons.html' import icon, sprite %}
+{{ sprite() }}
+<div class="app-shell" id="app-shell">
+  <div class="mobile-backdrop" id="mobile-backdrop" hidden></div>
+
+  {% include 'sidebar.html' %}
+  <div class="main-stage">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn mobile-only" id="open-mobile-sidebar" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar">{{ icon('menu') }}</button>
+        <h1 class="topbar-title" id="view-title" tabindex="-1">终端工作台</h1>
+        <span class="sum-chip" id="online-chip" title="在线连接数 / 清单总数">
+          <i class="sum-dot" id="online-dot" aria-hidden="true"></i>
+          <span>在线 <b id="online-count">0</b> / <b id="total-count">0</b></span>
+        </span>
+      </div>
+      <div class="topbar-right">
+        <span class="service-chip" id="connection-status-chip" role="status">
+          <i class="sum-dot" id="service-dot" aria-hidden="true"></i>
+          <span id="connection-status">连接中</span>
+        </span>
+        <button type="button" class="btn btn-danger-ghost btn-sm" id="reset-access" hidden>更换令牌</button>
+        <button type="button" class="global-ro-pill" id="global-ro-toggle" aria-pressed="false"
+                title="切换全网只读模式。开启后仅允许采集和查询，阻止配置写入。">
+          {{ icon('shield') }}{{ icon('lock') }}<span id="global-ro-label">正常运维</span>
+        </button>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="切换深色模式">
+          {{ icon('moon') }}{{ icon('sun') }}
+        </button>
+        <div class="topbar-tools">
+          <button type="button" class="btn btn-ghost" id="import" title="导入 .topo 或 JSON 文件" aria-label="导入拓扑">
+            {{ icon('import') }}<span>导入拓扑</span>
+          </button>
+          <input type="file" id="topology-file" accept=".topo,.json,.txt" hidden>
+          <button type="button" class="btn btn-primary" id="console-add-btn" title="添加设备" aria-label="添加设备">
+            {{ icon('plus') }}<span>添加设备</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace-body is-console" id="workspace-body">
+      <!-- ==================== 视图 1：全高 IDE 风格终端工作台 ==================== -->
+      <section class="view-page console-page" id="console-view" aria-label="终端工作台">
+        <div class="term-toolbar-card">
+          <div class="term-toolbar-left">
+            <div class="seg-group" role="group" aria-label="终端分屏布局">
+              {% for mode, label in [('single','单屏'), ('split-h','左右'), ('split-v','上下'), ('quad','四窗')] %}
+              <button type="button" class="seg-btn" id="layout-{{ mode }}" data-layout-mode="{{ mode }}"
+                      aria-pressed="{{ 'true' if mode == 'single' else 'false' }}" aria-label="{{ label }}" title="{{ label }}">
+                {{ icon(mode) }}<span>{{ label }}</span>
+              </button>
+              {% endfor %}
+            </div>
+            <button type="button" class="tool-action" id="topo-split-toggle" aria-pressed="false" title="拓扑联动" aria-label="拓扑联动">{{ icon('topology') }}<span>拓扑联动</span></button>
+            <button type="button" class="tool-action" id="broadcast-toggle" aria-pressed="false" title="广播输入" aria-label="广播输入">{{ icon('broadcast') }}<span>广播输入</span></button>
+          </div>
+          <div class="term-toolbar-right">
+            <button type="button" class="tool-action" id="topbar-scan" title="扫描设备" aria-label="扫描设备">{{ icon('scan') }}<span>扫描设备</span></button>
+            <button type="button" class="tool-action" id="save-all-btn" disabled title="保存所有已连接设备的配置" aria-label="全部保存">{{ icon('save') }}<span>全部保存</span></button>
+            <button type="button" class="tool-action" id="open-term-prefs" title="终端偏好" aria-label="终端偏好">{{ icon('settings') }}<span>偏好</span></button>
+            <button type="button" class="tool-action" id="drawer-toggle" aria-pressed="false" aria-controls="console-drawer" title="快捷工具" aria-label="快捷工具">{{ icon('drawer') }}<span>快捷工具</span></button>
+          </div>
+        </div>
+
+        <!-- 广播输入条 -->
+        <div class="broadcast-bar" id="broadcast-bar" hidden>
+          <div class="broadcast-top">
+            <span class="broadcast-pill">广播模式</span>
+            <div class="broadcast-targets" id="broadcast-targets"></div>
+            <button type="button" class="btn btn-quiet btn-sm" id="broadcast-close">退出广播</button>
+          </div>
+          <form class="broadcast-form" id="broadcast-form">
+            <input type="text" id="broadcast-input" aria-label="广播命令" class="ipt mono" placeholder="输入命令后按回车，将同步发送到上述勾选的已连接设备…" autocomplete="off" spellcheck="false" maxlength="4096" required>
+            <button type="submit" class="btn btn-primary btn-sm" id="broadcast-send">广播执行</button>
+          </form>
+        </div>
+
+        <!-- 主体全高容器：左侧[可选拓扑 + 标签栏 + 自由分屏终端] + 右侧可折叠工具抽屉 -->
+        <div class="console-main-split">
+          <div class="console-center">
+            <!-- 拓扑-终端同屏联动区 -->
+            <div class="console-topo-panel" id="console-topo-panel" hidden>
+              <div class="console-topo-head">
+                <span class="console-topo-title">实时拓扑联动 <small class="muted-note">点击任意节点即刻打开或连入对应终端</small></span>
+                <div class="console-topo-ops">
+                  <button type="button" class="btn btn-quiet btn-sm" id="split-topo-refresh">刷新运行态</button>
+                  <button type="button" class="btn btn-quiet btn-sm" id="split-topo-fit">适配</button>
+                  <button type="button" class="btn btn-quiet btn-sm" id="split-topo-full">完整仿真视图</button>
+                  <button type="button" class="icon-mini" id="split-topo-close" title="收起拓扑联动">×</button>
+                </div>
+              </div>
+              <div class="console-topo-mount" id="console-topo-mount"></div>
+            </div>
+            <div class="split-resizer-h" id="topo-split-resizer" title="拖拽调整拓扑区域高度" hidden></div>
+
+            <!-- 多会话顶部标签栏 -->
+            <div class="session-tabbar is-empty" id="session-tabbar">
+              <div class="session-tabs" id="session-tabs" role="tablist" aria-label="已打开的设备终端会话"></div>
+              <details class="popover-menu tab-add-menu" id="tab-add-menu">
+                <summary class="tab-add-btn" title="新开设备会话标签" aria-label="新开设备标签">+</summary>
+                <div class="popover-sheet tab-add-sheet" id="tab-add-list"></div>
+              </details>
+            </div>
+
+            <!-- 自由分屏终端舞台（单屏 / 左右 / 上下 / 四窗 + 拖拽分割线） -->
+            <div class="panes-stage" id="panes-stage">
+              <div class="panes" id="terminals" data-layout="single"></div>
+              <div class="pane-divider" id="pane-divider" hidden title="拖拽调整分屏比例"></div>
+            </div>
+          </div>
+
+          <!-- 可折叠右侧快捷工具抽屉（默认收起） -->
+          <aside class="console-drawer" id="console-drawer" hidden aria-label="快捷工具抽屉">
+            <div class="drawer-head">
+              <div class="seg-group seg-sm" role="group" aria-label="快捷工具分类">
+                <button type="button" class="seg-btn" data-drawer-tab="commands" aria-pressed="true">快捷命令</button>
+                <button type="button" class="seg-btn" data-drawer-tab="draft" aria-pressed="false">多行草稿</button>
+                <button type="button" class="seg-btn" data-drawer-tab="device" aria-pressed="false">设备状态</button>
+              </div>
+              <button type="button" class="icon-mini" id="drawer-close" aria-label="收起抽屉">×</button>
+            </div>
+
+            <!-- 抽屉页 1：快捷命令 -->
+            <div class="drawer-pane" id="drawer-pane-commands">
+              <p class="drawer-target">目标设备 <strong id="drawer-command-target">未选择</strong></p>
+              <div class="drawer-cmd-top">
+                <select id="drawer-cmd-vendor" class="ipt-select ipt-sm" aria-label="命令集厂商">
+                  <option value="vrp">华为 VRP</option>
+                  <option value="ios">思科 IOS</option>
+                  <option value="comware">华三 Comware</option>
+                  <option value="rgos">锐捷 RGOS</option>
+                  <option value="generic">通用</option>
+                </select>
+                <input type="search" id="drawer-cmd-search" aria-label="筛选命令" class="ipt ipt-sm" placeholder="筛选命令…" autocomplete="off">
+              </div>
+              <div class="drawer-cmd-list" id="drawer-cmd-list"></div>
+              <details class="custom-cmd-box drawer-add-cmd">
+                <summary>+ 新增自定义命令</summary>
+                <form id="drawer-custom-cmd-form" class="form-stack form-stack-tight">
+                  <input class="ipt ipt-sm" id="drawer-cc-label" aria-label="命令名称" maxlength="64" required placeholder="名称（如 查看 BGP 路由）">
+                  <input class="ipt ipt-sm mono" id="drawer-cc-cmd" aria-label="命令内容" maxlength="512" required placeholder="CLI 命令（如 display bgp routing-table）">
+                  <button type="submit" class="btn btn-primary btn-sm">保存到当前厂商</button>
+                </form>
+              </details>
+            </div>
+
+            <!-- 抽屉页 2：多行草稿箱 -->
+            <div class="drawer-pane" id="drawer-pane-draft" hidden>
+              <div class="drawer-draft-head">
+                <span class="muted-note">目标：<strong class="mono" id="drawer-draft-target">未选择</strong></span>
+                <div class="seg-group seg-sm">
+                  <button type="button" class="seg-btn" id="draft-mode-cmd" aria-pressed="true">普通命令</button>
+                  <button type="button" class="seg-btn" id="draft-mode-cfg" aria-pressed="false">配置模式</button>
+                </div>
+              </div>
+              <textarea id="drawer-draft-text" aria-label="命令草稿" class="code-textarea mono drawer-draft-area" spellcheck="false"
+                        placeholder="粘贴多行 CLI 片段，一键按序下发到当前激活终端&#10;例如：&#10;interface GigabitEthernet0/0/1&#10; description Uplink-Core&#10; undo shutdown"></textarea>
+              <div class="drawer-draft-foot">
+                <button type="button" class="btn btn-ghost btn-sm" id="drawer-draft-clear">清空</button>
+                <button type="button" class="btn btn-primary btn-sm" id="drawer-draft-run">下发到当前终端</button>
+              </div>
+            </div>
+
+            <!-- 抽屉页 3：当前设备状态与最近执行 -->
+            <div class="drawer-pane" id="drawer-pane-device" hidden>
+              <div class="drawer-device-info" id="drawer-device-info"></div>
+              <section class="drawer-recent-box" id="recent-runs-card" hidden>
+                <div class="sk-card-head compact-head">
+                  <h3 class="sub-heading sub-heading-flush">最近执行</h3>
+                  <button type="button" class="link-btn" id="jump-records">全部 →</button>
+                </div>
+                <div class="recent-pills" id="recent-runs-list"></div>
+              </section>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 1.5：eNSP Pro 专属工作区 ==================== -->
+      <section class="view-page" id="pro-view" hidden aria-label="eNSP Pro 专属工作区">
+        <div class="view-toolbar">
+          <div class="head-actions">
+            <span class="tag" id="pro-view-status-pill">未配置平台</span>
+            <span class="file-pill mono" id="pro-view-url-tag" hidden></span>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="pro-view-connect">连接沙箱设备</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="pro-view-refresh">刷新沙箱</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="pro-view-test">测试连接</button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="pro-view-disconnect">断开 Pro 设备</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card"><span class="kpi-label">当前活动沙箱</span><strong class="kpi-val pro-kpi-text" id="pro-kpi-sandbox">未探测</strong></div>
+          <div class="kpi-card"><span class="kpi-label">沙箱设备数</span><strong class="kpi-val" id="pro-kpi-total">0</strong></div>
+          <div class="kpi-card kpi-ok"><span class="kpi-label">在线 Pro 终端</span><strong class="kpi-val" id="pro-kpi-online">0</strong></div>
+          <div class="kpi-card"><span class="kpi-label">沙箱拓扑链路</span><strong class="kpi-val" id="pro-kpi-links">0</strong></div>
+        </div>
+
+        <div class="pro-studio-grid">
+          <div class="pro-rail">
+            <form class="sk-card form-stack" id="pro-view-form">
+              <div class="sk-card-head compact-head">
+                <h3 class="sk-card-title">平台与沙箱配置</h3>
+                <span class="tag" id="pro-view-cred-state">凭据未设置</span>
+              </div>
+              <label class="field">
+                <span>平台地址</span>
+                <input class="ipt mono" type="url" id="pro-view-url" placeholder="https://host:8443" required>
+              </label>
+              <div class="fields-2">
+                <label class="field">
+                  <span>指定沙箱号</span>
+                  <input class="ipt mono" id="pro-view-sandbox" type="number" min="0" step="1" placeholder="跟随最近使用">
+                </label>
+                <label class="field">
+                  <span>心跳间隔（秒）</span>
+                  <input class="ipt mono" id="pro-view-heartbeat" type="number" min="5" max="300" step="1" value="30">
+                </label>
+              </div>
+              <div class="fields-2">
+                <label class="field">
+                  <span>控制台密码</span>
+                  <input class="ipt" id="pro-view-password" type="password" autocomplete="new-password" maxlength="512" placeholder="尚未设置">
+                </label>
+                <label class="field">
+                  <span>浏览器会话票</span>
+                  <input class="ipt" id="pro-view-cookie" type="password" autocomplete="off" maxlength="512" placeholder="可选，留空保留">
+                </label>
+              </div>
+              <div class="pro-checks">
+                <label class="check-label"><input type="checkbox" id="pro-view-tls" checked> 验证平台 TLS 证书</label>
+                <label class="check-label"><input type="checkbox" id="pro-view-clear-cookie"> 清除已保存会话票</label>
+              </div>
+              <div class="pro-form-foot">
+                <p id="pro-view-form-status" class="pro-status-note" role="status" aria-live="polite"></p>
+                <button type="submit" class="btn btn-primary btn-sm ml-auto" id="pro-view-save">保存配置</button>
+              </div>
+            </form>
+
+            <section class="sk-card form-stack" aria-label="沙箱快照导入与导出">
+              <div class="sk-card-head compact-head">
+                <h3 class="sk-card-title">沙箱 ZIP 迁移与备份</h3>
+              </div>
+              <p class="muted-note">将当前 Pro 沙箱拓扑与节点配置打包导出为 ZIP，或上传 ZIP 压缩包在平台新建沙箱。</p>
+              <div class="head-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="pro-view-export">导出当前沙箱 ZIP</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="pro-view-import">从 ZIP 新建沙箱</button>
+                <input type="file" id="pro-view-file" accept=".zip" hidden>
+              </div>
+              <p id="pro-view-transfer-status" class="pro-status-note" role="status" aria-live="polite"></p>
+            </section>
+          </div>
+
+          <div class="pro-main">
+            <section class="sk-card sk-card--flush" aria-label="Pro 沙箱设备控制台清单">
+              <div class="pro-card-head">
+                <h3 class="sk-card-title">沙箱设备控制台 <span class="count-pill" id="pro-dev-count-pill">0</span></h3>
+                <div class="head-actions">
+                  <input type="search" id="pro-dev-search" aria-label="筛选沙箱设备" class="ipt ipt-sm pro-search-ipt" placeholder="筛选设备名 / 型号…" autocomplete="off">
+                  <button type="button" class="btn btn-ghost btn-sm" id="pro-view-open-all" disabled>打开在线终端</button>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>设备名称</th>
+                      <th>型号</th>
+                      <th class="col-hide-sm">沙箱节点</th>
+                      <th>状态</th>
+                      <th class="col-right">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pro-dev-tbody"></tbody>
+                </table>
+              </div>
+              <div class="empty-state compact" id="pro-dev-empty">
+                {{ icon('pro') }}
+                <p id="pro-empty-title">暂无沙箱设备</p>
+                <span class="muted-note">保存平台地址后，刷新沙箱即可查看设备。</span>
+                <div class="pro-empty-cta">
+                  <button type="button" class="btn btn-ghost btn-sm" id="pro-empty-refresh">刷新沙箱</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="pro-reset-search" hidden>清除筛选</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="sk-card sk-card--flush" aria-label="Pro 沙箱拓扑预览">
+              <div class="pro-card-head">
+                <div class="head-actions">
+                  <h3 class="sk-card-title">沙箱拓扑预览</h3>
+                  <span class="muted-note mono" id="pro-map-meta">点击节点可直接打开对应终端</span>
+                </div>
+                <div class="head-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" id="pro-view-load-map">刷新拓扑</button>
+                  <button type="button" class="btn btn-quiet btn-sm" id="pro-view-pop-map">放大查看</button>
+                </div>
+              </div>
+              <div class="pro-map-canvas" id="pro-view-map">
+                <div class="empty-state compact">
+                  <p>暂无 Pro 沙箱拓扑</p>
+                  <span class="muted-note">刷新拓扑以查看当前沙箱的设备和连线。</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 2：批量下发 ==================== -->
+      <section class="view-page" id="batch-view" hidden aria-label="批量命令与配置下发">
+        <div class="view-toolbar">
+          <span class="toolbar-note">自动适配华为/华三 system-view 与思科/锐捷 configure terminal，支持完成后自动保存</span>
+          <div class="head-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="batch-go-connect">去设备资产连接</button>
+          </div>
+        </div>
+
+        <div class="batch-grid">
+          <div class="sk-card batch-targets-card">
+            <div class="sk-card-head">
+              <h3 class="sk-card-title">目标设备 <span class="count-pill" id="batch-selected-count">已选 0</span></h3>
+            </div>
+            <div class="chip-row" id="batch-vendor-filter">
+              <button type="button" class="chip-btn" id="batch-select-all">全选在线</button>
+              <button type="button" class="chip-btn" data-select-vendor="vrp">华为 VRP</button>
+              <button type="button" class="chip-btn" data-select-vendor="ios">思科 IOS</button>
+              <button type="button" class="chip-btn" data-select-vendor="comware">华三 H3C</button>
+              <button type="button" class="chip-btn" data-select-vendor="rgos">锐捷 RGOS</button>
+              <button type="button" class="chip-btn" id="batch-select-none">清空</button>
+            </div>
+            <div class="batch-device-list" id="batch-device-list"></div>
+          </div>
+
+          <div class="sk-card batch-editor-card">
+            <div class="sk-card-head">
+              <h3 class="sk-card-title">下发脚本与策略</h3>
+              <div class="seg-group" role="group" aria-label="下发模式">
+                <button type="button" class="seg-btn" id="batch-mode-commands" aria-pressed="true">普通批量命令</button>
+                <button type="button" class="seg-btn" id="batch-mode-config" aria-pressed="false">多厂商配置模式</button>
+              </div>
+            </div>
+
+            <div class="batch-template-row">
+              <label for="batch-template">载入模板</label>
+              <select id="batch-template" class="ipt-select">
+                <option value="">选择预设命令模板…</option>
+                <option value="vrp-inspect">华为 VRP · 基础状态巡检</option>
+                <option value="vrp-ospf">华为 VRP · OSPF 邻居与路由巡检</option>
+                <option value="vrp-vlan">华为 VRP · 创建 VLAN 示例（配置模式）</option>
+                <option value="comware-inspect">华三 Comware · 基础接口与 LLDP 巡检</option>
+                <option value="ios-inspect">思科 IOS · 基础接口与路由巡检</option>
+                <option value="rgos-inspect">锐捷 RGOS · 接口与设备巡检</option>
+              </select>
+              <span class="muted-note mono" id="batch-line-count">0 条命令</span>
+            </div>
+
+            <textarea id="batch-commands" aria-label="批量命令与配置" class="code-textarea mono" rows="10" spellcheck="false"
+                      placeholder="每行输入一条单行命令（最多 200 条）&#10;例如：&#10;display ip interface brief&#10;display ospf peer brief"></textarea>
+
+            <div class="batch-options">
+              <label class="check-label"><input type="checkbox" id="batch-stop-error" checked> 遇错自动停止后续命令</label>
+              <label class="check-label"><input type="checkbox" id="batch-auto-save"> 执行成功后自动保存配置（四厂商自动适配）</label>
+              <label class="inline-num">单条超时 <input type="number" id="batch-timeout" class="ipt ipt-xs" min="1" max="300" value="15"> 秒</label>
+            </div>
+
+            <div class="batch-submit-row">
+              <button type="button" class="btn btn-ghost" id="batch-clear">清空脚本</button>
+              <button type="button" class="btn btn-primary" id="batch-run">开始下发</button>
+            </div>
+          </div>
+        </div>
+
+        <section class="sk-card" id="batch-report" hidden>
+          <div class="sk-card-head">
+            <h3 class="sk-card-title">执行报告</h3>
+            <div class="head-actions">
+              <div class="summary-badges" id="batch-summary"></div>
+              <button type="button" class="btn btn-ghost btn-sm" id="batch-export">导出报告</button>
+            </div>
+          </div>
+          <div class="batch-results" id="batch-results"></div>
+        </section>
+      </section>
+
+      <!-- ==================== 视图 3：设备资产 ==================== -->
+      <section class="view-page" id="inventory-view" hidden aria-label="设备资产管理">
+        <div class="view-toolbar">
+          <span class="toolbar-note">设备清单</span>
+          <div class="head-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="inv-batch-onboard-btn">批量入网中心</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="inv-add-btn">单台添加</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="inv-scan-btn">扫描端口</button>
+            <details class="popover-menu" id="inv-more-menu">
+              <summary class="btn btn-ghost btn-sm menu-summary">更多操作 ▾</summary>
+              <div class="popover-sheet popover-sheet-wide">
+                <button type="button" id="inv-sim-import-btn">导入 GNS3 / EVE-NG</button>
+                <button type="button" id="inv-pro-refresh">刷新 Pro 沙箱</button>
+                <button type="button" id="inv-pro-settings">Pro 设置与沙箱</button>
+                <button type="button" id="inv-safety-btn">安全护栏策略</button>
+                <button type="button" id="inv-cred-btn">凭据管理</button>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card"><span class="kpi-label">清单设备总数</span><strong class="kpi-val" id="kpi-total">0</strong></div>
+          <div class="kpi-card kpi-ok"><span class="kpi-label">当前在线连接</span><strong class="kpi-val" id="kpi-online">0</strong></div>
+          <div class="kpi-card"><span class="kpi-label">模拟器节点</span><strong class="kpi-val" id="kpi-ensp">0</strong></div>
+          <div class="kpi-card"><span class="kpi-label">真实硬件资产</span><strong class="kpi-val" id="kpi-remote">0</strong></div>
+        </div>
+
+        <div class="sk-card sk-card--flush">
+          <div class="table-toolbar">
+            <input type="search" id="inv-search" aria-label="搜索设备资产" class="ipt" placeholder="搜索设备名称、主机地址、端口…">
+            <select id="inv-filter-status" class="ipt-select" aria-label="按状态筛选">
+              <option value="all">全部状态</option>
+              <option value="online">仅在线</option>
+              <option value="offline">仅离线</option>
+            </select>
+            <select id="inv-filter-vendor" class="ipt-select" aria-label="按厂商筛选">
+              <option value="all">全部厂商</option>
+              <option value="vrp">华为 VRP</option>
+              <option value="ios">思科 IOS</option>
+              <option value="comware">华三 Comware</option>
+              <option value="rgos">锐捷 RGOS</option>
+              <option value="generic">通用</option>
+            </select>
+            <select id="inv-filter-transport" class="ipt-select" aria-label="按连接方式筛选">
+              <option value="all">全部协议</option>
+              <option value="telnet">Telnet</option>
+              <option value="ssh">SSH</option>
+              <option value="serial">Console 串口</option>
+              <option value="pro">eNSP Pro</option>
+            </select>
+            <select id="inv-filter-env" class="ipt-select" aria-label="按环境筛选">
+              <option value="all">全部环境</option>
+              <option value="simulator">模拟器</option>
+              <option value="lab_hw">真机实验</option>
+              <option value="prod_hw">生产真机</option>
+              <option value="full_auto">全自动放行</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>设备名称</th>
+                  <th>连接地址</th>
+                  <th class="col-hide-sm">协议 / 厂商</th>
+                  <th class="col-hide-sm">环境护栏</th>
+                  <th>状态</th>
+                  <th class="col-right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="inv-tbody"></tbody>
+            </table>
+          </div>
+          <div class="empty-state" id="inv-empty" hidden>
+            {{ icon('inventory') }}
+            <p id="inv-empty-title">暂无设备</p>
+            <span class="muted-note" id="inv-empty-tip">扫描模拟器端口，或添加 SSH、Telnet 和串口设备。</span>
+            <button type="button" class="btn btn-ghost btn-sm" id="inv-reset" hidden>清除筛选</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 4：交互式拓扑仿真工作台 ==================== -->
+      <section class="view-page" id="topology-view" hidden aria-label="拓扑仿真工作台">
+        <div class="view-toolbar topo-view-toolbar">
+          <div class="head-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="topo-discover-btn" title="通过 LLDP/CDP 与接口表自动构建全网拓扑">LLDP/CDP 自动发现</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="topo-telemetry-btn" title="刷新全网在线设备的接口 IP、UP/DOWN 与 OSPF 状态">刷新运行态</button>
+            <span class="file-pill mono" id="filename" hidden></span>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="topo-scan-btn">按拓扑连接</button>
+            <details class="popover-menu" id="topo-source-menu">
+              <summary class="btn btn-ghost btn-sm menu-summary">导入 / Pro ▾</summary>
+              <div class="popover-sheet">
+                <button type="button" id="topo-import-btn">导入 .topo / JSON</button>
+                <button type="button" id="topo-sim-import-btn">导入 GNS3 / EVE-NG</button>
+                <button type="button" id="topo-pro">查看 Pro 沙箱拓扑</button>
+              </div>
+            </details>
+            <details class="popover-menu" id="topo-export-menu">
+              <summary class="btn btn-ghost btn-sm menu-summary">导出 ▾</summary>
+              <div class="popover-sheet">
+                <button type="button" id="export">导出拓扑 JSON</button>
+                <button type="button" id="topo-export-svg">导出矢量 SVG</button>
+                <button type="button" id="topo-export-png">导出高清 PNG</button>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <p class="alert-banner" id="file-error" role="alert" hidden></p>
+
+        <div class="topo-stage sk-card sk-card--flush">
+          <!-- 画布工具条：模式切换 + 实时图层开关 -->
+          <div class="topo-float-bar" aria-label="画布工具">
+            <div class="topo-bar-group">
+              <button type="button" class="btn btn-ghost btn-sm" id="topo-edit-toggle" aria-pressed="false" title="开启自由画布编辑：新增节点、连线、子网分组框">编辑画布</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="topo-sim-toggle" aria-pressed="false" title="展开路径追踪与两点 Ping 仿真工具条">路径 / Ping 仿真</button>
+            </div>
+            <div class="topo-bar-group topo-layer-toggles">
+              <button type="button" class="chip-toggle" id="topo-toggle-labels" aria-pressed="true">接口名</button>
+              <button type="button" class="chip-toggle" id="topo-toggle-ips" aria-pressed="true">接口 IP</button>
+              <button type="button" class="chip-toggle" id="topo-toggle-status" aria-pressed="true">链路态</button>
+              <button type="button" class="chip-toggle" id="topo-toggle-ospf" aria-pressed="true">OSPF</button>
+            </div>
+          </div>
+
+          <!-- 自由画布编辑器工具条（编辑模式激活时展开） -->
+          <div class="topo-subbar topo-edit-bar" id="topo-edit-bar" hidden>
+            <span class="subbar-tag">画布编辑</span>
+            <select id="topo-new-role" class="ipt-select ipt-sm" aria-label="新增设备类型">
+              <option value="Router">路由器 (Router)</option>
+              <option value="L3-Switch">核心三层交换 (L3-SW)</option>
+              <option value="Switch">接入交换机 (L2-SW)</option>
+              <option value="Firewall">防火墙 (FW)</option>
+              <option value="AC">无线控制器 (AC)</option>
+              <option value="Server">服务器 (Server)</option>
+              <option value="PC">终端主机 (PC)</option>
+              <option value="Cloud">外部云 / Internet</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="topo-add-node">+ 添加节点</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="topo-link-mode" aria-pressed="false">连线工具（点 A → 点 B）</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="topo-add-zone">+ 添加区域框</button>
+            <span class="muted-note" id="topo-edit-hint">拖拽节点可微调坐标，点击元素可在右侧编辑属性并绑定资产</span>
+            <button type="button" class="btn btn-ghost btn-sm ml-auto" id="topo-save-now">立即保存</button>
+          </div>
+
+          <!-- 仿真推演工具条：端到端路径追踪 + 两点 Ping 测 -->
+          <div class="topo-subbar topo-sim-bar" id="topo-sim-bar" hidden>
+            <span class="subbar-tag sim">仿真推演</span>
+            <select id="sim-src-node" class="ipt-select ipt-sm" aria-label="起点设备"><option value="">选择起点设备…</option></select>
+            <span class="muted-note">→</span>
+            <select id="sim-dst-node" class="ipt-select ipt-sm" aria-label="目标设备"><option value="">选择目标设备…</option></select>
+            <input type="text" id="sim-dst-ip" class="ipt ipt-sm mono ipt-w-140" placeholder="或直接填目标 IP">
+            <button type="button" class="btn btn-primary btn-sm" id="sim-run-trace">路径追踪动画</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="sim-run-ping">两点 Ping 测</button>
+            <button type="button" class="btn btn-quiet btn-sm" id="sim-clear-trace" hidden>清除高亮</button>
+            <span class="sim-result-pill mono" id="sim-result-pill" hidden></span>
+          </div>
+
+          <div class="topo-canvas-wrap">
+            <div class="map" id="map"></div>
+            <div class="topo-zoom-dock" aria-label="画布缩放控制">
+              <button type="button" class="icon-btn" id="topo-zoom-out" title="缩小">−</button>
+              <span class="zoom-label mono" id="topo-zoom-label">100%</span>
+              <button type="button" class="icon-btn" id="topo-zoom-in" title="放大">+</button>
+              <span class="v-sep"></span>
+              <button type="button" class="btn btn-quiet btn-sm" id="topo-fit" title="自适应全部节点">适配</button>
+              <button type="button" class="btn btn-quiet btn-sm" id="topo-reset" title="重置缩放">1:1</button>
+            </div>
+            <div class="empty-state topo-empty" id="topo-empty">
+              {{ icon('topology') }}
+              <p>创建网络拓扑</p>
+              <span class="muted-note">导入现有拓扑，或从空白画布开始绘制。</span>
+              <div class="head-actions">
+                <button type="button" class="btn btn-primary" id="empty-topo-import">{{ icon('import') }}导入拓扑</button>
+                <button type="button" class="btn btn-ghost" id="empty-topo-edit">{{ icon('plus') }}编辑画布</button>
+              </div>
+            </div>
+            <aside class="topo-inspector" id="topo-inspector" hidden aria-label="拓扑详情与编辑">
+              <div class="inspector-head">
+                <h3 id="topo-inspector-title">元素详情</h3>
+                <button type="button" class="icon-mini" id="topo-inspector-close" aria-label="关闭详情">×</button>
+              </div>
+              <div class="inspector-body" id="topo-inspector-body"></div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 7：机房全景架构测绘 (Network Atlas) ==================== -->
+      <section class="view-page" id="atlas-view" hidden aria-label="机房全景架构测绘">
+        <div class="view-toolbar">
+          <div class="head-actions">
+            <div class="atlas-scope-group" id="atlas-scopes" role="group" aria-label="测绘采集维度">
+              <label class="scope-pill is-locked"><input type="checkbox" value="basic" checked disabled>基础</label>
+              <label class="scope-pill"><input type="checkbox" value="l2" checked>L2 / 冗余</label>
+              <label class="scope-pill"><input type="checkbox" value="routing" checked>路由</label>
+              <label class="scope-pill"><input type="checkbox" value="security" checked>安全</label>
+            </div>
+            <span class="file-pill mono" id="atlas-updated-at" hidden></span>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="atlas-build-btn">一键全网测绘</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="atlas-copy-md">复制 Markdown 给 AI</button>
+            <details class="popover-menu" id="atlas-export-menu">
+              <summary class="btn btn-ghost btn-sm menu-summary">导出 ▾</summary>
+              <div class="popover-sheet">
+                <button type="button" id="atlas-export-md">导出简报 .md</button>
+                <button type="button" id="atlas-export-json">导出全量 JSON</button>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card"><span class="kpi-label">已测绘设备</span><strong class="kpi-val" id="atlas-kpi-dev">0</strong></div>
+          <div class="kpi-card kpi-ok"><span class="kpi-label">三层接口 (UP/总)</span><strong class="kpi-val" id="atlas-kpi-if">0 / 0</strong></div>
+          <div class="kpi-card"><span class="kpi-label">路由邻居 (OSPF · BGP)</span><strong class="kpi-val" id="atlas-kpi-rt">0 · 0</strong></div>
+          <div class="kpi-card kpi-warn"><span class="kpi-label">发现隐患告警</span><strong class="kpi-val" id="atlas-kpi-anom">0</strong></div>
+        </div>
+
+        <div class="sk-card">
+          <div class="sk-card-head">
+            <div class="seg-group" role="group" aria-label="测绘报告视图">
+              <button type="button" class="seg-btn" data-atlas-tab="anomalies" aria-pressed="true">隐患体检</button>
+              <button type="button" class="seg-btn" data-atlas-tab="devices" aria-pressed="false">设备画像</button>
+              <button type="button" class="seg-btn" data-atlas-tab="layers" aria-pressed="false">L2/L3 与安全</button>
+              <button type="button" class="seg-btn" data-atlas-tab="slicer" aria-pressed="false">配置切片</button>
+              <button type="button" class="seg-btn" data-atlas-tab="markdown" aria-pressed="false">Markdown 简报</button>
+            </div>
+            <button type="button" class="link-btn" id="atlas-jump-topo">查看同步后的拓扑画布 →</button>
+          </div>
+
+          <div class="atlas-tab-pane" id="atlas-pane-anomalies"></div>
+          <div class="atlas-tab-pane" id="atlas-pane-devices" hidden></div>
+          <div class="atlas-tab-pane" id="atlas-pane-layers" hidden></div>
+          <div class="atlas-tab-pane" id="atlas-pane-slicer" hidden>
+            <div class="slicer-bar">
+              <select id="slicer-device" class="ipt-select"><option value="">选择目标设备…</option></select>
+              <input type="text" id="slicer-query" class="ipt mono" placeholder="输入配置段关键词（如 ospf、interface GE0/0/0、acl、vlan）">
+              <label class="check-label"><input type="checkbox" id="slicer-refresh"> 实时抓取</label>
+              <button type="button" class="btn btn-primary btn-sm" id="slicer-run">精准提取</button>
+            </div>
+            <p class="muted-note mono meta-line" id="slicer-meta"></p>
+            <pre class="config-preview mono" id="slicer-output">选择设备并输入关键词，精准切出相关配置块（无需通读几千行整机配置）。</pre>
+          </div>
+          <div class="atlas-tab-pane" id="atlas-pane-markdown" hidden>
+            <pre class="config-preview mono" id="atlas-md-preview">点击右上角「一键全网测绘」生成机房架构全景简报。</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 8：AI 变更工单与灰度回滚 (Change Plans) ==================== -->
+      <section class="view-page" id="plans-view" hidden aria-label="AI 变更工单与灰度回滚">
+        <div class="view-toolbar">
+          <span class="toolbar-note">前置校验 → 变更前快照 → 灰度下发 → 断言验收 → 一键回滚</span>
+          <div class="head-actions">
+            <label class="check-label" for="plan-approval-mode">审批模式
+              <select id="plan-approval-mode" class="ipt-select ipt-sm" aria-label="变更工单审批模式">
+                <option value="manual">人工审批</option>
+                <option value="full_auto">全自动放行</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" id="plan-refresh-btn">刷新工单</button>
+            <button type="button" class="btn btn-primary btn-sm" id="plan-new-btn">+ 新建变更工单</button>
+          </div>
+        </div>
+        <p class="muted-note" id="plan-approval-note">人工审批：AI 只能提交工单草稿，须在 Web 中审阅后执行。</p>
+
+        <div class="plans-grid">
+          <div class="sk-card plans-list-card">
+            <div class="sk-card-head">
+              <h3 class="sk-card-title">工单队列 <span class="count-pill" id="plans-count">0</span></h3>
+            </div>
+            <div class="plans-list" id="plans-list"></div>
+            <div class="empty-state compact" id="plans-empty" hidden>
+              {{ icon('plans') }}<p>暂无变更工单</p>
+              <span class="muted-note">手动新建工单，或由 AI 调用 <code>propose_change_plan</code> 提交方案。</span>
+            </div>
+          </div>
+
+          <div class="sk-card plan-detail-card" id="plan-detail-card">
+            <div class="empty-state compact" id="plan-detail-empty">
+              <p>选择工单查看详情</p>
+              <span class="muted-note">可逐行核对每台设备的前置检查、增量命令、回滚脚本与验收断言。</span>
+            </div>
+            <div id="plan-detail-body" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 5：配置快照与对比 ==================== -->
+      <section class="view-page" id="snapshots-view" hidden aria-label="配置备份与快照对比">
+        <div class="view-toolbar">
+          <div class="head-actions snap-capture-bar">
+            <select id="snap-target" class="ipt-select ipt-sm" aria-label="选择要抓取的在线设备">
+              <option value="">选择在线设备…</option>
+            </select>
+            <input type="text" id="snap-label" class="ipt ipt-sm snap-label-ipt" maxlength="80" placeholder="备注（如：配置 OSPF 前）">
+            <button type="button" class="btn btn-ghost btn-sm" id="snap-capture-one">抓取当前</button>
+            <button type="button" class="btn btn-primary btn-sm" id="snap-capture-all">抓取全网在线</button>
+          </div>
+        </div>
+
+        <div class="snap-grid">
+          <div class="sk-card snap-list-card">
+            <div class="sk-card-head">
+              <h3 class="sk-card-title">快照列表</h3>
+              <select id="snap-filter-device" class="ipt-select ipt-sm" aria-label="按设备筛选快照">
+                <option value="all">全部设备</option>
+              </select>
+            </div>
+            <div class="snap-list" id="snap-list"></div>
+            <div class="empty-state compact" id="snap-empty" hidden>
+              {{ icon('snapshots') }}<p>暂无配置快照</p>
+              <span class="muted-note">连接设备后可抓取当前设备或全部在线设备的运行配置。</span>
+            </div>
+          </div>
+
+          <div class="sk-card snap-workspace-card">
+            <div class="sk-card-head">
+              <div class="seg-group" role="group" aria-label="快照面板视图">
+                <button type="button" class="seg-btn" id="snap-tab-diff" aria-pressed="true">版本 Diff 对比</button>
+                <button type="button" class="seg-btn" id="snap-tab-content" aria-pressed="false">配置全文预览</button>
+              </div>
+              <div class="diff-stats" id="diff-stats"></div>
+            </div>
+
+            <div id="snap-diff-pane">
+              <div class="diff-controls">
+                <select id="diff-left" class="ipt-select" aria-label="左侧基准快照"><option value="">选择基准快照（左）…</option></select>
+                <span class="diff-arrow" aria-hidden="true">→</span>
+                <select id="diff-right" class="ipt-select" aria-label="右侧目标快照"><option value="">选择对比快照（右）…</option></select>
+                <button type="button" class="btn btn-primary btn-sm" id="diff-run">开始对比</button>
+                <div class="seg-group seg-sm">
+                  <button type="button" class="seg-btn" id="diff-mode-split" aria-pressed="true">并排</button>
+                  <button type="button" class="seg-btn" id="diff-mode-unified" aria-pressed="false">统一</button>
+                </div>
+                <label class="check-label"><input type="checkbox" id="diff-only-changed"> 仅看变更</label>
+              </div>
+              <div class="diff-view" id="diff-view">
+                <div class="empty-state compact"><p>选择两份配置快照即可查看行级差异</p></div>
+              </div>
+            </div>
+
+            <div id="snap-content-pane" hidden>
+              <div class="preview-toolbar">
+                <span class="muted-note mono" id="snap-preview-meta">在左侧点击任意快照的「查看」即可预览</span>
+                <div class="head-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" id="snap-preview-copy" disabled>复制全文</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="snap-preview-download" disabled>下载 .cfg</button>
+                </div>
+              </div>
+              <pre class="config-preview mono" id="snap-preview-code"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 6：执行记录 ==================== -->
+      <section class="view-page" id="records-view" hidden aria-label="执行记录与操作日志">
+        <div class="view-toolbar">
+          <span class="toolbar-note">实时汇总来自 Web 工作台、MCP AI 助手与 API 的最近 100 条命令执行记录</span>
+          <div class="head-actions">
+            <select id="rec-filter-source" class="ipt-select ipt-sm" aria-label="按来源筛选">
+              <option value="all">全部来源</option>
+              <option value="Web">Web</option>
+              <option value="MCP">MCP</option>
+              <option value="API">API</option>
+            </select>
+            <select id="rec-filter-status" class="ipt-select ipt-sm" aria-label="按状态筛选">
+              <option value="all">全部结果</option>
+              <option value="ok">成功</option>
+              <option value="error">失败</option>
+              <option value="unknown">结果未知</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="records-grid">
+          <div class="sk-card sk-card--flush">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>命令 / 任务</th>
+                    <th>设备</th>
+                    <th class="col-hide-sm">来源</th>
+                    <th class="col-hide-sm">时间</th>
+                    <th class="col-right">结果</th>
+                  </tr>
+                </thead>
+                <tbody id="runs"></tbody>
+              </table>
+            </div>
+            <div class="empty-state compact" id="runs-empty" hidden>{{ icon('records') }}<p>暂无符合条件的执行记录</p></div>
+          </div>
+
+          <section class="sk-card detail-card" id="detail" hidden aria-labelledby="detail-title">
+            <div class="sk-card-head">
+              <h3 class="sk-card-title" id="detail-title">执行详情</h3>
+              <span id="detail-status"></span>
+            </div>
+            <p class="detail-msg" id="result-message" hidden></p>
+            <ul id="steps" class="steps"></ul>
+            <div class="detail-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="open-record-device">跳转到设备终端</button>
+            </div>
+          </section>
+        </div>
+
+        <details class="sk-card log-details" id="log-details" hidden>
+          <summary>工作台运行操作日志</summary>
+          <div class="logs mono" id="logs" role="log" aria-label="操作日志"></div>
+        </details>
+      </section>
+    </main>
+  </div>
+</div>
+
+<template id="empty-terminal">
+  <div class="terminal-panel is-welcome">
+    <div class="slot-head">
+      <div class="slot-name">
+        {{ icon('prompt') }}<span class="pane-caption"></span>
+      </div>
+      <button type="button" class="icon-btn pane-expand" aria-label="放大终端" title="放大终端">{{ icon('expand') }}</button>
+    </div>
+    <div class="terminal-viewport">
+      <div class="term-empty-state">
+        <img class="welcome-art" src="/static/network.svg" alt="" width="440" height="200">
+        <h2 class="term-empty-title">开启终端会话</h2>
+        <p class="welcome-note">扫描模拟器设备，或通过 SSH、Telnet 和串口添加设备</p>
+        <div class="term-quick-hosts" hidden></div>
+        <div class="welcome-actions">
+          <button type="button" class="btn" data-start-scan>{{ icon('scan') }}扫描设备</button>
+          <button type="button" class="btn" data-start-add>{{ icon('plus') }}添加设备</button>
+        </div>
+        <button type="button" class="welcome-pro" data-start-pro>打开 eNSP Pro <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<dialog class="panel-dialog finder" id="finder" aria-label="快速查找">
+  <div class="finder-field">
+    {{ icon('search') }}
+    <input id="finder-query" type="search" aria-label="查找设备或页面" autocomplete="off" placeholder="查找设备、地址或页面…" autofocus>
+    <button type="button" class="icon-btn" aria-label="关闭查找" id="finder-close">{{ icon('close') }}</button>
+  </div>
+  <div id="finder-results"></div>
+</dialog>
+
+<!-- eNSP Pro -->
+<dialog id="pro-dialog" class="panel-dialog" aria-labelledby="pro-title">
+  <form id="pro-form">
+    <div class="dlg-head"><h2 id="pro-title">eNSP Pro 设置与沙箱</h2></div>
+    <div class="dlg-body form-stack">
+      <label class="field"><span>平台地址</span><input class="ipt mono" type="url" id="pro-url" required autofocus></label>
+      <div class="fields-2">
+        <label class="field"><span>指定沙箱号</span><input class="ipt" id="pro-sandbox" type="number" min="0" step="1" placeholder="跟随最近使用"></label>
+        <label class="field"><span>控制台密码</span><input class="ipt" id="pro-password" type="password" autocomplete="new-password" maxlength="512"></label>
+      </div>
+      <label class="field"><span>浏览器会话票（可选）</span><input class="ipt" id="pro-cookie" type="password" autocomplete="off" maxlength="512"></label>
+      <div class="pro-checks">
+        <label class="check-label"><input type="checkbox" id="pro-clear-cookie"> 清除已保存的会话票</label>
+        <label class="check-label"><input type="checkbox" id="pro-tls" checked> 验证平台 TLS 证书</label>
+      </div>
+      <div class="dlg-action-group">
+        <span class="dlg-group-label">连接与控制</span>
+        <div class="head-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="pro-test">测试已保存的连接</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="pro-connect">连接沙箱设备</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="pro-disconnect">断开 Pro 设备</button>
+        </div>
+      </div>
+      <div class="dlg-action-group">
+        <span class="dlg-group-label">沙箱快照备份</span>
+        <div class="head-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="pro-export">导出沙箱 ZIP</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="pro-import">从 ZIP 新建沙箱</button>
+          <input type="file" id="pro-file" accept=".zip" hidden>
+        </div>
+      </div>
+      <p id="pro-status" class="pro-status-note" role="status" aria-live="polite"></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn btn-ghost" id="pro-close">关闭</button>
+      <button type="submit" class="btn btn-primary">保存设置</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pro-map-dialog" class="panel-dialog panel-dialog-lg" aria-labelledby="pro-map-title">
+  <div class="dlg-head"><h2 id="pro-map-title">Pro 沙箱拓扑</h2></div>
+  <div id="pro-map" class="dlg-body"></div>
+  <form method="dialog" class="dlg-foot"><button class="btn btn-ghost" autofocus>关闭</button></form>
+</dialog>
+
+<dialog id="scan-dialog" class="panel-dialog" aria-labelledby="scan-title">
+  <form id="scan-form">
+    <div class="dlg-head">
+      <h2 id="scan-title">扫描设备</h2>
+      <p class="muted-note">选择模拟器预设或填写主机与端口范围。每次最多扫描 1000 个端口。</p>
+    </div>
+    <div class="dlg-body form-stack">
+      <div class="chip-row" id="scan-presets">
+        <button type="button" class="chip-btn" data-preset-host="127.0.0.1" data-preset-start="2000" data-preset-end="2050" data-preset-vendor="vrp">华为 eNSP (2000–2050)</button>
+        <button type="button" class="chip-btn" data-preset-host="127.0.0.1" data-preset-start="5000" data-preset-end="5100" data-preset-vendor="ios">GNS3 (5000–5100)</button>
+        <button type="button" class="chip-btn" data-preset-host="192.168.100.10" data-preset-start="32769" data-preset-end="32850" data-preset-vendor="ios">EVE-NG (32769–32850)</button>
+      </div>
+      <div class="fields-2">
+        <label class="field"><span>目标主机 IP</span><input class="ipt mono" id="scan-host" value="127.0.0.1" required></label>
+        <label class="field"><span>默认厂商系统</span>
+          <select class="ipt-select" id="scan-vendor">
+            <option value="vrp">华为 VRP</option>
+            <option value="ios">思科 IOS</option>
+            <option value="comware">华三 Comware</option>
+            <option value="rgos">锐捷 RGOS</option>
+            <option value="generic">通用</option>
+          </select>
+        </label>
+      </div>
+      <div class="fields-2">
+        <label class="field"><span>起始端口</span><input class="ipt" id="start-port" type="number" min="1" max="65535" required value="2000" autofocus></label>
+        <label class="field"><span>结束端口</span><input class="ipt" id="end-port" type="number" min="1" max="65535" required value="2050"></label>
+      </div>
+      <p id="scan-error" class="form-error" role="alert" hidden></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn btn-ghost" id="cancel-scan">取消</button>
+      <button class="btn btn-primary" type="submit">开始扫描</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ==================== 弹窗：GNS3 / EVE-NG 直连导入 ==================== -->
+<dialog id="sim-import-dialog" class="panel-dialog" aria-labelledby="sim-import-title">
+  <form id="sim-import-form">
+    <div class="dlg-head">
+      <h2 id="sim-import-title">导入 GNS3 / EVE-NG 拓扑与节点</h2>
+      <p class="muted-note">直连模拟器 REST API 一键拉取节点控制台地址、设备厂商与连线拓扑。</p>
+    </div>
+    <div class="dlg-body form-stack">
+      <fieldset class="transport-fieldset">
+        <legend>模拟器平台</legend>
+        <div class="radio-cards">
+          <label><input type="radio" name="sim-type" value="gns3" checked>GNS3 (REST v2)</label>
+          <label><input type="radio" name="sim-type" value="eveng">EVE-NG / PNETLab</label>
+        </div>
+      </fieldset>
+      <label class="field"><span>服务地址 (URL)</span>
+        <input class="ipt mono" id="sim-base-url" required placeholder="http://127.0.0.1:3080" value="http://127.0.0.1:3080">
+      </label>
+      <label class="field" id="sim-gns3-field"><span>项目名称或 ID（留空自动导入当前打开的项目）</span>
+        <input class="ipt" id="sim-project-id" placeholder="可选，如 Campus-OSPF">
+      </label>
+      <label class="field" id="sim-eveng-field" hidden><span>实验文件路径 (.unl)</span>
+        <input class="ipt mono" id="sim-lab-path" placeholder="/Lab1.unl">
+      </label>
+      <div class="fields-2">
+        <label class="field"><span>用户名（可选）</span><input class="ipt" id="sim-user" autocomplete="off" placeholder="GNS3可留空 / EVE-NG默认admin"></label>
+        <label class="field"><span>密码（可选）</span><input class="ipt" id="sim-pass" type="password" autocomplete="new-password" placeholder="EVE-NG默认eve"></label>
+      </div>
+      <p id="sim-import-error" class="form-error" role="alert" hidden></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn btn-ghost" id="cancel-sim-import">取消</button>
+      <button type="submit" class="btn btn-primary" id="sim-import-submit">开始导入</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ==================== 弹窗：添加 / 编辑设备（支持真机串口枚举、旧 SSH 与环境护栏） ==================== -->
+<dialog id="device-dialog" class="panel-dialog" aria-labelledby="device-dialog-title">
+  <form id="device-form" method="dialog">
+    <input type="hidden" id="device-edit-path" value="">
+    <div class="dlg-head">
+      <h2 id="device-dialog-title">添加设备</h2>
+      <p class="muted-note">选择设备系统、连接方式和对应的安全策略。</p>
+    </div>
+    <div class="dlg-body form-stack">
+      <p class="info-banner" id="device-conn-lock-note" hidden>该设备当前在线：仅支持修改名称、系统与安全属性，变更连接参数请先断开。</p>
+      <div class="fields-2">
+        <label class="field" for="device-name"><span>设备名称</span><input class="ipt" id="device-name" name="name" maxlength="64" required autofocus></label>
+        <label class="field" for="vendor"><span>设备系统</span>
+          <select class="ipt-select" id="vendor" name="vendor">
+            <option value="vrp">华为 VRP</option>
+            <option value="ios">思科 IOS / IOS-XE</option>
+            <option value="comware">华三 H3C Comware</option>
+            <option value="rgos">锐捷 RGOS</option>
+            <option value="generic">通用设备</option>
+          </select>
+        </label>
+      </div>
+      <fieldset class="transport-fieldset" id="transport-fieldset">
+        <legend>连接方式</legend>
+        <div class="radio-cards">
+          <label for="ssh"><input id="ssh" type="radio" name="transport" value="ssh" checked>SSH（真机推荐）</label>
+          <label for="serial"><input id="serial" type="radio" name="transport" value="serial">USB-Console 串口</label>
+          <label for="telnet"><input id="telnet" type="radio" name="transport" value="telnet">Telnet</label>
+        </div>
+      </fieldset>
+      <div class="fields-2" id="network-fields">
+        <label class="field" for="host"><span>主机地址</span><input class="ipt mono" id="host" name="host" maxlength="253" placeholder="如 192.168.1.1" autocomplete="off" spellcheck="false" required></label>
+        <label class="field" for="port"><span>端口</span><input class="ipt mono" id="port" name="port" type="number" min="1" max="65535" value="22" required></label>
+      </div>
+      <div id="ssh-fields" class="form-stack">
+        <label class="field" for="username">
+          <span>SSH 用户名 <small class="muted-note" id="ssh-user-hint" hidden>（留空保留原用户名）</small></span>
+          <input class="ipt" id="username" name="username" maxlength="64" autocomplete="off" spellcheck="false" required>
+        </label>
+        <label class="check-label">
+          <input type="checkbox" id="legacy-ssh"> 兼容老旧网络设备 SSH 算法（启用 ssh-rsa / sha1 / cbc）
+        </label>
+        <details class="bastion-box" id="bastion-box">
+          <summary>SSH 跳板机 / 堡垒机中转（ProxyJump，可选）</summary>
+          <div class="form-stack form-stack-tight">
+            <div class="fields-2">
+              <label class="field"><span>跳板机主机</span><input class="ipt ipt-sm mono" id="bastion-host" placeholder="如 192.168.1.254"></label>
+              <label class="field"><span>跳板机端口</span><input class="ipt ipt-sm mono" id="bastion-port" type="number" min="1" max="65535" value="22"></label>
+            </div>
+            <div class="fields-2">
+              <label class="field"><span>跳板机用户名</span><input class="ipt ipt-sm" id="bastion-user" placeholder="留空复用目标用户名"></label>
+              <label class="check-label field-check-end-sm"><input type="checkbox" id="bastion-legacy"> 跳板机启用旧 SSH 算法</label>
+            </div>
+          </div>
+        </details>
+      </div>
+      <div id="serial-fields" class="form-stack" hidden>
+        <div class="serial-detect-row">
+          <select class="ipt-select" id="serial-port-select" aria-label="本机检测到的串口" disabled>
+            <option value="">点击右侧刷新扫描本机 COM 串口…</option>
+          </select>
+          <button type="button" class="btn btn-ghost btn-sm" id="refresh-serial-ports">刷新串口</button>
+        </div>
+        <div class="fields-2">
+          <label class="field" for="serial-port"><span>串口名称</span><input class="ipt mono" id="serial-port" name="serialPort" placeholder="如 COM3 或 /dev/ttyUSB0" maxlength="120" required disabled></label>
+          <label class="field" for="baud-rate"><span>波特率</span>
+            <select class="ipt-select" id="baud-rate" name="baudRate" disabled>
+              <option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option>
+            </select>
+          </label>
+        </div>
+        <label class="field" for="serial-encoding"><span>串口字符编码</span>
+          <select class="ipt-select" id="serial-encoding" name="serialEncoding" aria-describedby="encoding-help" disabled>
+            <option value="auto">自动识别（默认先用 UTF-8）</option>
+            <option value="gbk">GBK</option>
+            <option value="gb18030">GB18030</option>
+            <option value="utf-8">UTF-8</option>
+          </select>
+          <small class="muted-note" id="encoding-help">仅中文乱码时，断开后试选 GBK，再重新连接。</small>
+        </label>
+        <p class="muted-note" role="status" id="serial-port-note" hidden></p>
+      </div>
+      <div class="fields-2 safety-tier-row">
+        <label class="field" for="device-env"><span>环境安全分级</span>
+          <select class="ipt-select" id="device-env">
+            <option value="simulator">模拟器（默认免高危弹窗）</option>
+            <option value="lab_hw">真机实验（高危拦截 + 变更前自动备份）</option>
+            <option value="prod_hw">生产真机（严格高危护栏 + 自动备份）</option>
+            <option value="full_auto">全自动放行（免高危确认 + 变更前自动备份）</option>
+          </select>
+        </label>
+        <label class="check-label field-check-end">
+          <input type="checkbox" id="device-readonly"> 开启只读保护锁（禁止写配置）
+        </label>
+      </div>
+      <p class="form-error" id="device-error" role="alert" hidden></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn btn-ghost" id="cancel-device">取消</button>
+      <button class="btn btn-primary" type="submit" id="device-submit">添加并连接</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ==================== 弹窗：重命名 ==================== -->
+<dialog id="rename-dialog" class="panel-dialog panel-dialog-sm" aria-labelledby="rename-title">
+  <form id="rename-form" method="dialog">
+    <div class="dlg-head"><h2 id="rename-title">重命名设备</h2></div>
+    <div class="dlg-body">
+      <label class="field" for="rename-name"><span>新名称</span><input class="ipt" id="rename-name" maxlength="64" required autofocus></label>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn btn-ghost" id="cancel-rename">取消</button>
+      <button type="submit" class="btn btn-primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ==================== 弹窗：快捷命令与自定义命令 ==================== -->
+<dialog id="commands-dialog" class="panel-dialog panel-dialog-lg" aria-labelledby="commands-title">
+  <div class="dlg-head dlg-head-row">
+    <div>
+      <h2 id="commands-title">选择命令与快捷指令库</h2>
+      <span class="muted-note mono" id="commands-target"></span>
+    </div>
+    <form method="dialog"><button type="submit" class="icon-mini" aria-label="关闭">×</button></form>
+  </div>
+  <div class="dlg-body form-stack">
+    <fieldset class="command-vendors" id="command-vendors">
+      <legend class="sr">命令集</legend>
+      <label><input type="radio" name="command-vendor" value="vrp" checked>华为 VRP</label>
+      <label><input type="radio" name="command-vendor" value="ios">思科 IOS</label>
+      <label><input type="radio" name="command-vendor" value="comware">华三 Comware</label>
+      <label><input type="radio" name="command-vendor" value="rgos">锐捷 RGOS</label>
+      <label><input type="radio" name="command-vendor" value="generic">通用</label>
+    </fieldset>
+    <input class="ipt" id="command-query" type="search" placeholder="按中文用途或 CLI 关键词搜索…" autocomplete="off" spellcheck="false" autofocus>
+    <div class="command-list" id="commands"></div>
+
+    <details class="custom-cmd-box" id="custom-cmd-box">
+      <summary>+ 添加自定义快捷命令（持久化到当前厂商命令集）</summary>
+      <form id="custom-cmd-form" class="custom-cmd-form">
+        <input class="ipt" id="custom-cmd-category" maxlength="32" value="自定义" placeholder="分类（如 OSPF）">
+        <input class="ipt" id="custom-cmd-label" maxlength="64" required placeholder="用途名称（如 查看 LSDB）">
+        <input class="ipt mono" id="custom-cmd-value" maxlength="512" required placeholder="完整命令（如 display ospf lsdb）">
+        <button type="submit" class="btn btn-primary btn-sm">保存命令</button>
+      </form>
+    </details>
+  </div>
+</dialog>
+
+<!-- ==================== 弹窗：凭据安全管理（支持 Enable 提权密码） ==================== -->
+<dialog id="credentials-dialog" class="panel-dialog panel-dialog-lg" aria-labelledby="cred-title">
+  <div class="dlg-head dlg-head-row">
+    <div>
+      <h2 id="cred-title">本机控制台与 SSH 凭据管理</h2>
+      <p class="muted-note">用于真机 SSH/Console/Telnet 自动登录与思科/锐捷 enable 自动提权；DPAPI 加密存储，绝不回显明文。</p>
+    </div>
+    <form method="dialog"><button type="submit" class="icon-mini" aria-label="关闭">×</button></form>
+  </div>
+  <div class="dlg-body form-stack">
+    <div class="cred-status-bar" id="cred-status-banner"></div>
+    <div class="cred-list" id="cred-list"></div>
+    <form id="cred-form" class="cred-form">
+      <h3 class="sub-heading">新增 / 更新凭据</h3>
+      <div class="fields-2">
+        <label class="field"><span>匹配键</span><input class="ipt mono" id="cred-key" required placeholder="default / COM3 / 127.0.0.1:2000 / ssh://ip:22"></label>
+        <label class="field"><span>用户名</span><input class="ipt" id="cred-user" required autocomplete="off" placeholder="admin"></label>
+      </div>
+      <div class="fields-2">
+        <label class="field"><span>登录密码</span><input class="ipt" id="cred-pass" type="password" autocomplete="new-password" placeholder="输入登录密码"></label>
+        <label class="field"><span>Enable 提权密码（思科/锐捷可选）</span><input class="ipt" id="cred-enable-pass" type="password" autocomplete="new-password" placeholder="可选，留空不修改"></label>
+      </div>
+      <div class="cred-form-foot">
+        <label class="check-label"><input type="checkbox" id="cred-keep-pass"> 更新同名键时若留空密码则保留原密码</label>
+        <div class="head-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="cred-reset-form">清空</button>
+          <button type="submit" class="btn btn-primary btn-sm">加密保存</button>
+        </div>
+      </div>
+      <p class="form-error" id="cred-error" role="alert" hidden></p>
+    </form>
+  </div>
+</dialog>
+
+<!-- ==================== 弹窗：真机安全护栏策略 ==================== -->
+<dialog id="safety-dialog" class="panel-dialog panel-dialog-lg" aria-labelledby="safety-title">
+  <div class="dlg-head dlg-head-row">
+    <div>
+      <h2 id="safety-title">真机安全护栏与高危命令规则</h2>
+      <p class="muted-note">防止误敲或 AI 误发重启、清空配置、关闭接口等高危命令影响真实设备。</p>
+    </div>
+    <form method="dialog"><button type="submit" class="icon-mini" aria-label="关闭">×</button></form>
+  </div>
+  <div class="dlg-body form-stack">
+    <div class="safety-toggles">
+      <label class="check-label"><input type="checkbox" id="safety-enabled" checked> 启用真机高危命令拦截护栏</label>
+      <label class="check-label"><input type="checkbox" id="safety-protect-sim"> 同时对模拟器设备启用高危拦截</label>
+      <label class="check-label"><input type="checkbox" id="safety-auto-snap" checked> 真机执行配置模式前自动抓取运行配置快照</label>
+    </div>
+    <div>
+      <h3 class="sub-heading">高危命令匹配规则（正则表达式）</h3>
+      <div class="safety-rules-list" id="safety-rules-list"></div>
+      <div class="safety-add-rule">
+        <input type="text" class="ipt ipt-sm" id="safety-new-label" placeholder="规则说明（如 禁用调试 debug）">
+        <input type="text" class="ipt ipt-sm mono" id="safety-new-pattern" placeholder="正则（如 ^\s*debugging\b）">
+        <button type="button" class="btn btn-ghost btn-sm" id="safety-add-btn">+ 添加规则</button>
+      </div>
+    </div>
+    <p class="form-error" id="safety-error" role="alert" hidden></p>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="btn btn-ghost" id="cancel-safety">取消</button>
+    <button type="button" class="btn btn-primary" id="save-safety">保存护栏策略</button>
+  </div>
+</dialog>
+
+<!-- ==================== 弹窗：SSH 主机指纹确认 (TOFU) ==================== -->
+<dialog id="ssh-trust-dialog" class="panel-dialog" aria-labelledby="ssh-trust-title">
+  <div class="dlg-head">
+    <h2 id="ssh-trust-title">首次连接 SSH 主机指纹确认</h2>
+    <p class="muted-note">未在已知主机库中找到该设备公钥，请核对真机指纹后再确认信任。</p>
+  </div>
+  <div class="dlg-body form-stack">
+    <div class="kv-list">
+      <div class="kv-row"><span>目标主机</span><strong class="mono" id="ssh-trust-host"></strong></div>
+      <div class="kv-row"><span>密钥算法</span><strong class="mono" id="ssh-trust-type"></strong></div>
+    </div>
+    <div class="fingerprint-box mono" id="ssh-trust-fp"></div>
+    <p class="muted-note">信任后将写入受管的 <code>data/known_hosts</code>；未来若该主机密钥发生变更将自动阻断。</p>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="btn btn-ghost" id="ssh-trust-cancel">拒绝连接</button>
+    <button type="button" class="btn btn-primary" id="ssh-trust-accept">信任指纹并继续连接</button>
+  </div>
+</dialog>
+
+<!-- ==================== 弹窗：高危命令二次风险确认 ==================== -->
+<dialog id="danger-confirm-dialog" class="panel-dialog" aria-labelledby="danger-title">
+  <div class="dlg-head danger-dlg-head">
+    <h2 id="danger-title">高危命令安全护栏拦截</h2>
+    <p class="muted-note" id="danger-subtitle">检测到针对真实设备的高危操作，请仔细核对后再放行。</p>
+  </div>
+  <div class="dlg-body form-stack">
+    <div class="danger-hits" id="danger-hits"></div>
+    <p class="muted-note">确认放行后，本次操作将携带 <code>confirm_dangerous: true</code> 立即下发到目标设备。</p>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="btn btn-ghost" id="danger-cancel">取消操作</button>
+    <button type="button" class="btn btn-danger-solid" id="danger-proceed">确认风险并强制执行</button>
+  </div>
+</dialog>
+
+<!-- ==================== 弹窗：终端显示偏好 ==================== -->
+<dialog id="term-prefs-dialog" class="panel-dialog" aria-labelledby="term-prefs-title">
+  <div class="dlg-head dlg-head-row">
+    <h2 id="term-prefs-title">终端显示偏好</h2>
+    <form method="dialog"><button type="submit" class="icon-mini" aria-label="关闭">×</button></form>
+  </div>
+  <div class="dlg-body form-stack">
+    <div class="pref-row">
+      <label for="pref-font-size">字体大小</label>
+      <input type="range" id="pref-font-size" min="12" max="18" step="1" value="13">
+      <span class="mono pref-val" id="pref-font-size-val">13px</span>
+    </div>
+    <div class="pref-row">
+      <label for="pref-line-height">行高比例</label>
+      <input type="range" id="pref-line-height" min="1.3" max="1.9" step="0.05" value="1.58">
+      <span class="mono pref-val" id="pref-line-height-val">1.58</span>
+    </div>
+    <label class="check-label"><input type="checkbox" id="pref-auto-scroll" checked> 收到新输出时自动滚动到底部</label>
+    <div class="term-pref-preview mono" id="pref-preview">
+      <div><span class="pv-prompt">&lt;AR-Core&gt;</span> display ip interface brief</div>
+      <div class="pv-dim">GigabitEthernet0/0/0  10.0.12.1/30  up  up</div>
+      <div class="pv-ok">[AR-Core] OSPF neighbor 2.2.2.2 state: Full</div>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <form method="dialog"><button type="submit" class="btn btn-primary">完成</button></form>
+  </div>
+</dialog>
+
+<!-- ==================== 弹窗：批量入网中心（CSV / SSH 网段+跳板机 / 多口 Console） ==================== -->
+<dialog id="onboard-dialog" class="panel-dialog panel-dialog-lg" aria-labelledby="onboard-title">
+  <div class="dlg-head dlg-head-row">
+    <div>
+      <h2 id="onboard-title">机房设备批量入网中心</h2>
+      <p class="muted-note">支持 CSV 资产表批量导入、管理网段 SSH/Telnet 扫描（含跳板机）及多口 USB-Console 自动探测。</p>
+    </div>
+    <form method="dialog"><button type="submit" class="icon-mini" aria-label="关闭">×</button></form>
+  </div>
+  <div class="dlg-body form-stack">
+    <div class="seg-group" role="group" aria-label="批量入网方式">
+      <button type="button" class="seg-btn" data-ob-tab="csv" aria-pressed="true">CSV 批量导入</button>
+      <button type="button" class="seg-btn" data-ob-tab="subnet" aria-pressed="false">管理网段扫描</button>
+      <button type="button" class="seg-btn" data-ob-tab="serial" aria-pressed="false">多口 USB-Console 探测</button>
+    </div>
+
+    <!-- Tab 1: CSV Import -->
+    <div class="ob-pane form-stack" id="ob-pane-csv">
+      <div class="head-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="ob-dl-tpl">下载 CSV 模板</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="ob-pick-csv">选择本地 CSV 文件</button>
+        <input type="file" id="ob-csv-file" accept=".csv,.txt" hidden>
+        <select id="ob-csv-env" class="ipt-select ipt-sm" aria-label="默认环境分级">
+          <option value="prod_hw">默认：生产真机</option>
+          <option value="lab_hw">默认：真机实验</option>
+          <option value="simulator">默认：模拟器</option>
+          <option value="full_auto">默认：全自动放行</option>
+        </select>
+        <label class="check-label"><input type="checkbox" id="ob-csv-ro" checked> 默认只读锁</label>
+      </div>
+      <textarea id="ob-csv-text" class="code-textarea mono" rows="7" spellcheck="false"
+                placeholder="name,transport,vendor,host,port,username,serial_port,baud_rate,env,read_only,legacy_ssh,bastion_host,bastion_port,bastion_user&#10;Core-SW-01,ssh,vrp,10.10.0.1,22,netadmin,,,prod_hw,true,false,,,"></textarea>
+      <div class="head-actions justify-end">
+        <button type="button" class="btn btn-ghost btn-sm" id="ob-csv-preview">预检格式</button>
+        <button type="button" class="btn btn-primary btn-sm" id="ob-csv-import">批量入库</button>
+      </div>
+      <div class="ob-result" id="ob-csv-result"></div>
+    </div>
+
+    <!-- Tab 2: CIDR Management Subnet Scan -->
+    <div class="ob-pane form-stack" id="ob-pane-subnet" hidden>
+      <div class="fields-3">
+        <label class="field"><span>管理网段 CIDR</span><input class="ipt mono" id="ob-cidr" placeholder="192.168.10.0/24" value="192.168.10.0/24"></label>
+        <label class="field"><span>协议</span>
+          <select class="ipt-select" id="ob-sub-transport"><option value="ssh">SSH</option><option value="telnet">Telnet</option></select>
+        </label>
+        <label class="field"><span>端口</span><input class="ipt mono" id="ob-sub-port" type="number" min="1" max="65535" value="22"></label>
+      </div>
+      <div class="fields-3">
+        <label class="field"><span>默认厂商</span>
+          <select class="ipt-select" id="ob-sub-vendor">
+            <option value="vrp">华为 VRP</option><option value="ios">思科 IOS</option><option value="comware">华三 Comware</option><option value="rgos">锐捷 RGOS</option>
+          </select>
+        </label>
+        <label class="field"><span>SSH 用户名</span><input class="ipt" id="ob-sub-user" value="admin"></label>
+        <label class="field"><span>环境分级</span>
+          <select class="ipt-select" id="ob-sub-env"><option value="prod_hw">生产真机</option><option value="lab_hw">真机实验</option><option value="simulator">模拟器</option><option value="full_auto">全自动放行</option></select>
+        </label>
+      </div>
+      <div class="head-actions">
+        <label class="check-label"><input type="checkbox" id="ob-sub-autoreg" checked> 发现后自动批量入库</label>
+        <label class="check-label"><input type="checkbox" id="ob-sub-ro" checked> 自动开启只读锁</label>
+        <button type="button" class="btn btn-primary btn-sm ml-auto" id="ob-sub-run">开始网段扫描</button>
+      </div>
+      <div class="ob-result" id="ob-sub-result"></div>
+    </div>
+
+    <!-- Tab 3: Multi-Port USB-Console Auto-Probe -->
+    <div class="ob-pane form-stack" id="ob-pane-serial" hidden>
+      <p class="muted-note">笔记本通过 USB-Hub 接入多根 USB-to-RJ45 Console 线时，自动遍历空闲 COM 口、试探 9600/115200 波特率并读取提示符识别厂商与设备名。</p>
+      <div class="head-actions">
+        <select id="ob-ser-env" class="ipt-select ipt-sm">
+          <option value="lab_hw">真机实验</option><option value="prod_hw">生产真机</option><option value="full_auto">全自动放行</option>
+        </select>
+        <label class="check-label"><input type="checkbox" id="ob-ser-autoreg" checked> 探测到提示符自动建档</label>
+        <label class="check-label"><input type="checkbox" id="ob-ser-ro" checked> 自动开启只读锁</label>
+        <button type="button" class="btn btn-primary btn-sm ml-auto" id="ob-ser-run">一键探测全部 COM 口</button>
+      </div>
+      <div class="ob-result" id="ob-ser-result"></div>
+    </div>
+  </div>
+</dialog>
+
+<!-- ==================== 弹窗：手工新建变更工单 ==================== -->
+<dialog id="new-plan-dialog" class="panel-dialog panel-dialog-lg" aria-labelledby="new-plan-title">
+  <form id="new-plan-form">
+    <div class="dlg-head dlg-head-row">
+      <div>
+        <h2 id="new-plan-title">新建结构化变更工单</h2>
+        <p class="muted-note">可手工编排或调整 JSON（包含分阶段、前置校验、增量命令、回滚脚本与验收断言）；平时推荐直接让 AI 调用 MCP <code>propose_change_plan</code> 自动生成。</p>
+      </div>
+      <button type="button" class="icon-mini" id="new-plan-close" aria-label="关闭">×</button>
+    </div>
+    <div class="dlg-body form-stack">
+      <textarea id="new-plan-json" class="code-textarea mono" rows="16" spellcheck="false"></textarea>
+      <p class="form-error" id="new-plan-error" role="alert" hidden></p>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn btn-ghost" id="new-plan-cancel">取消</button>
+      <button type="submit" class="btn btn-primary">创建草稿工单</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ==================== 弹窗：MCP 接入 ==================== -->
+<dialog id="mcp-dialog" class="panel-dialog" aria-labelledby="mcp-title">
+  <div class="dlg-head dlg-head-row">
+    <div>
+      <h2 id="mcp-title">MCP 客户端接入</h2>
+      <p class="muted-note">支持 Trae、Claude Code、VS Code Copilot 等任意 stdio MCP 客户端，共提供 27 个工具（含机房全景测绘、配置段切片与变更工单编排）。</p>
+    </div>
+    <form method="dialog"><button type="submit" class="icon-mini" aria-label="关闭">×</button></form>
+  </div>
+  <div class="dlg-body form-stack">
+    <div class="mcp-field">
+      <div class="field-head">
+        <label for="mcp-client-config">本机 stdio 配置（JSON）</label>
+        <button type="button" class="btn btn-ghost btn-sm" data-copy-target="mcp-client-config">复制配置</button>
+      </div>
+      <textarea id="mcp-client-config" class="ipt mono" rows="7" readonly spellcheck="false"></textarea>
+    </div>
+    <div class="mcp-field">
+      <div class="field-head">
+        <label for="mcp-device-id" id="mcp-target">当前终端设备 ID</label>
+        <button type="button" class="btn btn-ghost btn-sm" id="mcp-copy-device-btn" data-copy-target="mcp-device-id">复制设备 ID</button>
+      </div>
+      <input id="mcp-device-id" class="ipt mono" type="text" readonly>
+    </div>
+    <p class="muted-note" id="mcp-copy-status" role="status"></p>
+  </div>
+</dialog>
+
+<p class="sr" role="status" id="announcement"></p>
+<script type="application/json" id="mcp-config-data">{{ mcp_config | tojson }}</script>
+<script defer src="/static/socket.io.min.js"></script>
+<script defer src="/static/vendor/xterm/xterm.js"></script>
+<script defer src="/static/vendor/xterm/addon-fit.js"></script>
+<script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<aside class="sidebar" id="sidebar" aria-label="主导航与设备栏">
+  <div class="side-brand">
+    <span class="brand-lockup"><img src="/static/netbench.svg?v=3" alt="" width="35" height="35">网络工作台</span>
+    <button type="button" class="icon-btn collapse-btn" id="toggle-sidebar" title="折叠或展开侧栏" aria-label="折叠或展开侧栏" aria-expanded="true">{{ icon('drawer') }}</button>
+    <button type="button" class="icon-btn mobile-only" id="close-mobile-sidebar" aria-label="关闭导航">{{ icon('close') }}</button>
+  </div>
+  <button type="button" class="finder-trigger" id="open-finder" title="快速查找设备和页面" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    {{ icon('search') }}<span>快速查找</span><kbd>Ctrl K</kbd>
+  </button>
+  <nav class="side-nav" aria-label="功能模块">
+    {% for group, links in [
+      ('工作空间', [('console','终端工作台'), ('inventory','设备资产'), ('topology','拓扑仿真'), ('pro','eNSP Pro')]),
+      ('运维管理', [('atlas','机房测绘'), ('batch','批量下发'), ('plans','变更工单'), ('snapshots','配置快照'), ('records','执行记录')])
+    ] %}
+    <div class="nav-group" role="group" aria-label="{{ group }}">
+      <div class="nav-caption">{{ group }}</div>
+      {% for name, label in links %}
+      <button type="button" class="nav-card{{ ' active' if name == 'console' }}" data-view="{{ name }}-view" aria-pressed="{{ 'true' if name == 'console' else 'false' }}" title="{{ label }}" aria-label="{{ label }}">
+        {{ icon(name) }}<span class="nav-label">{{ label }}</span>
+        {% if name not in ['topology', 'batch', 'atlas'] %}
+        <span class="nav-badge" id="badge-{{ name }}" hidden>0</span>
+        {% endif %}
+      </button>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </nav>
+
+  <section class="side-devices" aria-labelledby="side-devices-title">
+    <div class="side-devices-head">
+      <h2 id="side-devices-title">快捷设备</h2>
+      <div class="side-devices-actions">
+        <button type="button" class="icon-mini" id="open-scan" title="扫描设备" aria-label="扫描设备">{{ icon('scan') }}</button>
+        <button type="button" class="icon-mini" id="open-add" title="添加设备" aria-label="添加设备">{{ icon('plus') }}</button>
+        <details id="batch-menu" class="popover-menu" hidden>
+          <summary class="icon-mini" aria-label="更多设备操作" title="更多设备操作">{{ icon('more') }}</summary>
+          <div class="popover-sheet">
+            <button type="button" id="scan-range" hidden>按主机和端口扫描</button>
+            <button type="button" id="open-sim-import-side">导入 GNS3 / EVE-NG</button>
+            <button type="button" id="refresh-pro">刷新 Pro 沙箱</button>
+            <button type="button" id="open-pro">Pro 设置与沙箱</button>
+            <button type="button" id="connect-all">连接 Classic 扫描结果</button>
+            <button type="button" id="disconnect-all" class="danger-text">断开非 Pro 连接</button>
+          </div>
+        </details>
+      </div>
+    </div>
+    <div class="side-search-wrap" id="device-search-area" hidden>
+      {{ icon('search') }}
+      <input class="side-search" type="search" id="device-search" placeholder="设备名、端口或厂商" autocomplete="off" spellcheck="false" aria-label="筛选设备">
+    </div>
+    <progress class="scan-progress" id="scan-progress" aria-label="扫描进度" hidden></progress>
+    <ul class="device-list" id="devices"></ul>
+    <div class="side-feedback" id="device-placeholder" hidden>
+      {{ icon('inventory') }}
+      <p id="device-feedback" role="status"></p>
+    </div>
+  </section>
+
+  <div class="side-foot" role="group" aria-label="系统与接入设置">
+    {% for name, glyph, label in [('safety','shield','安全护栏'), ('credentials','key','凭据管理'), ('mcp','link','MCP 接入')] %}
+    <button type="button" class="side-dock-btn" id="open-{{ name }}" title="{{ label }}" aria-label="{{ label }}">
+      {{ icon(glyph) }}<span class="dock-label">{{ label }}</span>
+    </button>
+    {% endfor %}
+  </div>
+</aside>
